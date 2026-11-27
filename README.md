@@ -143,7 +143,7 @@ INPP5D (SHIP1, expressed mainly by immune cells) was ~2-fold lower in TP53-mutan
 | `project1_step2_lasso.R` | First LASSO model, threshold, test, baseline |
 | `project1_step3_repeats.R` | 50 repeated splits, gene selection frequency |
 | `project1_step4_targets.R` | p53-target-only model, permutation control |
-| `project1_step9_classes.R` | Mutation-class analyses |
+| `project1_step5_classes.R` | Mutation-class analyses |
 
 ## References
 

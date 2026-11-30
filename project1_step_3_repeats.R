@@ -1,36 +1,67 @@
-library(DESeq2)
-library(ggplot2)
+# ============================================================
+# Project 1, Step 3: Repeated splits + gene selection frequency
+# Question: how good is the model honestly, and which genes
+#           survive across many different train/test splits?
+# Input : p1_data.rds (from Step 1)
+# Output: p1_step3_repeats.rds
+# ============================================================
 
-counts_dir <- path.expand("~/gse296367/counts")
+library(glmnet)
+library(pROC)
+library(org.Hs.eg.db)
 
-sampleTable <- data.frame(
-  sampleName = c("DMSO_KNO3_1","DMSO_KNO3_2","DMSO_KNO3_3",
-                 "DMSO_KCl_1","DMSO_KCl_2","DMSO_KCl_3"),
-  fileName   = c("GSM8969210.txt","GSM8969211.txt","GSM8969212.txt",
-                 "GSM8969213.txt","GSM8969214.txt","GSM8969215.txt"),
-  condition  = factor(c("KNO3","KNO3","KNO3","KCl","KCl","KCl"),
-                      levels = c("KCl","KNO3"))
-)
+d <- readRDS("p1_data.rds")
+x <- d$x          # tumours x genes (log2 expression)
+y <- d$y          # factor: WT, mutant
 
-dds <- DESeqDataSetFromHTSeqCount(
-  sampleTable = sampleTable,
-  directory   = counts_dir,
-  design      = ~ condition
-)
+n_rep  <- 50      # set to 5 first to time a single run
+aucs   <- numeric(n_rep)
+ngenes <- integer(n_rep)
+picked <- list()
 
-dds <- dds[rowSums(counts(dds)) > 10, ]
-dds <- DESeq(dds)
+# ---- Repeat the whole split -> LASSO -> test cycle n_rep times ----
+for (r in 1:n_rep) {
+  set.seed(r)                                    # a different split each run
 
-res <- results(dds, contrast = c("condition", "KNO3", "KCl"))
-vsd <- vst(dds, blind = TRUE)
+  idx_wt   <- which(y == "WT")
+  idx_mut  <- which(y == "mutant")
+  test_idx <- c(sample(idx_wt,  round(0.25 * length(idx_wt))),
+                sample(idx_mut, round(0.25 * length(idx_mut))))
 
-colSums(counts(dds))
-sizeFactors(dds)
+  x_tr <- x[-test_idx, ]; y_tr <- y[-test_idx]
+  x_te <- x[ test_idx, ]; y_te <- y[ test_idx]
 
-pcaData <- plotPCA(vsd, intgroup = "condition", returnData = TRUE)
-pv <- round(100 * attr(pcaData, "percentVar"))
-ggplot(pcaData, aes(PC1, PC2, color = condition, label = name)) +
-  geom_point(size = 3) +
-  geom_text(vjust = -1.2, size = 3) +
-  xlab(paste0("PC1: ", pv[1], "%")) +
-  ylab(paste0("PC2: ", pv[2], "%"))
+  # stratified folds: every fold keeps its share of the minority class
+  foldid <- integer(length(y_tr))
+  for (cls in levels(y_tr)) {
+    i <- which(y_tr == cls)
+    foldid[i] <- sample(rep(1:10, length.out = length(i)))
+  }
+
+  # LASSO logistic regression (L1 penalty: alpha = 1), lambda by 10-fold CV
+  fit <- cv.glmnet(x_tr, y_tr, family = "binomial", alpha = 1,
+                   type.measure = "auc", foldid = foldid)
+
+  p <- as.numeric(predict(fit, newx = x_te, s = "lambda.1se", type = "response"))
+  aucs[r] <- as.numeric(auc(roc(y_te, p, levels = c("WT", "mutant"),
+                                direction = "<", quiet = TRUE)))
+
+  cf <- coef(fit, s = "lambda.1se")
+  g  <- setdiff(rownames(cf)[as.numeric(cf) != 0], "(Intercept)")
+  picked[[r]] <- g
+  ngenes[r]   <- length(g)
+
+  cat("Run", r, "| test AUC", round(aucs[r], 3), "| genes", ngenes[r], "\n")
+}
+
+# ---- Summary 1: honest performance ----
+cat("Mean test AUC:", round(mean(aucs), 3), "\n")
+print(round(quantile(aucs, c(0.025, 0.5, 0.975)), 3))
+hist(aucs, breaks = 15, main = "Test AUC across repeated splits", xlab = "Test AUC")
+abline(v = mean(aucs), lty = 2)
+summary(ngenes)
+
+# ---- Summary 2: which genes are selected again and again? ----
+# Stability selection: a gene kept in most splits is real signal,
+# one kept occasionally is noise.
+freq

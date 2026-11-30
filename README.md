@@ -83,7 +83,7 @@ With only 74 wild-type tumours, the test set contains ~18 wild-types, so perform
 | All genes | 17,823 | 0.762 (0.643–0.871) |
 | **p53 targets only** | **33** | **0.762 (0.668–0.864)** |
 
-CCNG1 was selected in 50/50 splits. Univariate AUC: CCNG1 [add value] > SPATA18 (0.715), despite SPATA18's larger median difference, so separation depends on overlap, not fold-change alone.
+CCNG1 was selected in 50/50 splits. Univariate AUC: CCNG1 > SPATA18 (0.715), despite SPATA18's larger median difference, so separation depends on overlap, not fold-change alone.
 
 ### 4.5 Permutation control
 Shuffled labels gave a mean test AUC of 0.568 (0.464–0.662). This range doesn't overlap the real-label range, so the signal is not an artefact of the method. (A single shuffle was used; averaging several shuffles should centre near 0.5.)
